@@ -19,3 +19,8 @@ QR_HoangLab.svg
 # Generated duplicates; Netlify loads the originals from da3/ and da4/.
 netlify/model/*.json
 !netlify/model/trees.json
+
+# Local coursework and submission files
+/ban_nop/
+/docs/HoangLab/
+/*_ck.zip

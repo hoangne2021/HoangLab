@@ -7,6 +7,7 @@ COPY common.py service.py ./
 
 FROM base AS gateway
 COPY gateway.py storage.py ./
+COPY sso/ sso/
 COPY web/ web/
 RUN mkdir -p /srv/state && chown lab:lab /srv/state
 USER lab
@@ -27,6 +28,7 @@ FROM base AS standalone
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY gateway.py storage.py ./
+COPY sso/ sso/
 COPY web/ web/
 COPY da1/ da1/
 COPY da2/ da2/

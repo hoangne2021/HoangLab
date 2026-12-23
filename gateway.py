@@ -3,7 +3,6 @@
 import os, time, asyncio, json, logging
 from pathlib import Path
 from contextlib import asynccontextmanager
-from collections import deque
 from functools import lru_cache
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -15,11 +14,11 @@ from pydantic import Field
 from service import PROJECTS, create
 from common import Payload
 import storage
+from sso import router as sso_router, require_admin
 
 root = Path(__file__).parent
 web = root / "web"
 MODULE_URLS = {p: os.getenv(p.upper() + "_URL", "").rstrip("/") for p in PROJECTS}
-recent = deque(maxlen=1500)
 
 
 @asynccontextmanager
@@ -37,6 +36,7 @@ async def lifespan(app):
 
 app = FastAPI(title="HoangLab · API Gateway", version="2.1", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.include_router(sso_router)
 app.mount("/assets", StaticFiles(directory=web / "assets"), name="assets")
 
 
@@ -96,67 +96,10 @@ async def limits(request, call_next):
     return resp
 
 
-class Account(Payload):
-    name: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,32}$")
-    password: str = Field(min_length=10, max_length=128)
-
-
-class PasswordUpdate(Payload):
-    current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=10, max_length=128)
-
-
 class StarPayload(Payload):
     label: str = Field(min_length=1, max_length=120)
     input: dict
     output: dict
-
-
-@app.post("/api/login")
-@app.post("/api/register")
-async def identify(body: Account, request: Request, response: Response):
-    peer = request.client.host if request.client else "unknown"
-    now = time.monotonic()
-    while recent and recent[0][1] < now - 60:
-        recent.popleft()
-    if sum(p == peer for p, t in recent) >= 12:
-        raise HTTPException(429, "Vui lòng thử lại sau một phút.")
-    recent.append((peer, now))
-    async with request.app.state.slots:
-        return await asyncio.to_thread(
-            storage.auth,
-            body.name,
-            body.password,
-            request.url.path.endswith("register"),
-            response,
-            storage._cookie_token(request),
-        )
-
-
-@app.post("/api/change-password")
-async def update_password(body: PasswordUpdate, request: Request):
-    user = await asyncio.to_thread(storage.current, request)
-    if not user:
-        raise HTTPException(401, "Hãy đăng nhập để đổi mật khẩu.")
-    return await asyncio.to_thread(
-        storage.change_password, user[0], body.current_password, body.new_password
-    )
-
-
-@app.post("/api/logout")
-def logout(request: Request, response: Response):
-    return storage.logout(request, response)
-
-
-@app.get("/api/session")
-def session(request: Request):
-    user = storage.current(request)
-    return {
-        "name": user[1] if user else None,
-        "role": user[2] if user else None,
-        "mode": "local",
-        "db": storage.engine_info(),
-    }
 
 
 @app.get("/api/health")
@@ -169,16 +112,9 @@ def health():
     )
 
 
-async def _require_admin(request: Request):
-    user = await asyncio.to_thread(storage.current, request)
-    if not user or user[2] != "admin":
-        raise HTTPException(403, "Chỉ tài khoản Admin mới có quyền truy cập Database.")
-    return user
-
-
 @app.get("/api/db/overview")
 async def db_overview(request: Request):
-    await _require_admin(request)
+    await require_admin(request)
     return await asyncio.to_thread(storage.db_overview)
 
 
@@ -191,7 +127,7 @@ async def db_table(
     q: str = Query(default="", max_length=100),
     project: str = Query(default="", max_length=10),
 ):
-    await _require_admin(request)
+    await require_admin(request)
     return await asyncio.to_thread(storage.db_table, table, limit, offset, q, project)
 
 
@@ -203,7 +139,7 @@ async def db_export(
     q: str = Query(default="", max_length=100),
     project: str = Query(default="", max_length=10),
 ):
-    await _require_admin(request)
+    await require_admin(request)
     if format == "json":
         data = await asyncio.to_thread(storage.db_table, table, 200, 0, q, project)
         return Response(
@@ -225,7 +161,7 @@ async def db_export(
 
 @app.delete("/api/db/logs")
 async def clear_logs(request: Request):
-    await _require_admin(request)
+    await require_admin(request)
     deleted = await asyncio.to_thread(storage.clear_prediction_logs)
     return {"ok": True, "deleted": deleted}
 

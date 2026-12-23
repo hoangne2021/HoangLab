@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Database,
   RefreshCw,
@@ -28,9 +28,11 @@ const TABLE_KEYS = [
 export default function DatabaseView({
   lang,
   isAdmin,
+  engine,
   openLogin,
 }: {
   lang: Lang;
+  engine?: string;
   isAdmin: boolean;
   openLogin: () => void;
 }) {
@@ -45,6 +47,8 @@ export default function DatabaseView({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const limit = 20;
+  const requestId = useRef(0);
+  const online = engine === "blobs";
 
   async function loadOverview() {
     if (!isAdmin) return null;
@@ -55,6 +59,7 @@ export default function DatabaseView({
 
   async function loadRows(tbl = table, off = offset, query = q, proj = project) {
     if (!isAdmin) return;
+    const serial = ++requestId.current;
     setLoading(true);
     setError("");
     try {
@@ -65,16 +70,16 @@ export default function DatabaseView({
         project: proj,
       });
       const res = await api(`db/table/${tbl}?${params.toString()}`);
-      setRowsData(res);
+      if (serial === requestId.current) setRowsData(res);
     } catch (e: any) {
-      setError(e.message);
+      if (serial === requestId.current) { setRowsData(null); setError(e.message); }
     } finally {
-      setLoading(false);
+      if (serial === requestId.current) setLoading(false);
     }
   }
 
   useEffect(() => {
-    if (isAdmin) loadOverview().catch(() => {});
+    if (isAdmin) loadOverview().catch((e) => setError(e.message));
   }, [isAdmin]);
 
   useEffect(() => {
@@ -105,6 +110,7 @@ export default function DatabaseView({
   }
 
   async function clearLogs() {
+    if (online || !window.confirm(lang === "vi" ? "Xóa nhật ký của mọi tài khoản trên máy chủ này?" : "Delete prediction logs for all accounts on this server?")) return;
     setNotice("");
     try {
       await api("db/logs", undefined, "DELETE");
@@ -157,7 +163,7 @@ export default function DatabaseView({
           <button
             className="minor"
             onClick={() => {
-              loadOverview();
+              loadOverview().catch((e) => setError(e.message));
               loadRows(table, offset, q, project);
             }}
           >
@@ -171,15 +177,15 @@ export default function DatabaseView({
         <div className="db-cards">
           <div className="panel db-stat-card">
             <div className="pair">
-              <small>Primary Engine</small>
+              <small>{lang === "vi" ? "Kho dữ liệu" : "Storage"}</small>
               <HardDrive size={18} />
             </div>
             <h3>
-              {overview.engine === "postgresql"
+              {online ? "Netlify Blobs" : overview.engine === "postgresql"
                 ? t.db.enginePg
                 : t.db.engineSqlite}
             </h3>
-            <small>{overview.label}</small>
+            <small>{online ? (lang === "vi" ? "Chỉ đọc và xuất dữ liệu" : "Read and export only") : overview.label}</small>
           </div>
           {overview.tables.slice(0, 4).map((tb: any) => (
             <button
@@ -228,7 +234,7 @@ export default function DatabaseView({
               <Download size={15} />
               {t.db.exportJson}
             </a>
-            {table === "prediction_logs" && (
+            {!online && table === "prediction_logs" && (
               <button type="button" className="chipbtn danger" onClick={clearLogs}>
                 <Trash2 size={15} />
                 {t.db.clearLogs}

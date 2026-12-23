@@ -2,6 +2,8 @@ import {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} from "node
 import {promisify} from "node:util";
 import {check, info, live, predict, search} from "./models.mjs";
 
+import {database} from "./database.mjs";
+
 const derive=promisify(scrypt);
 const digest=text=>createHash("sha256").update(text).digest("hex");
 const now=()=>Math.floor(Date.now()/1000);
@@ -64,7 +66,6 @@ async function dispatch(req,store) {
     check(b && typeof b==="object" && !Array.isArray(b));
   }
   if(get && path==="health") return reply({ok:true,app:"HoangLab",db,modules:Object.keys(info)});
-  if(path.startsWith("db/")) check(false,403,"Không có quyền truy cập.");
   const route=/^(da[1-4])\/(info|health|predict|search|live|history|stars|saved)(?:\/([a-z0-9-]+))?$/.exec(path);
   const [,project,action,id]=route || [];
   if(get && !id) {
@@ -85,7 +86,8 @@ async function dispatch(req,store) {
     const key="user/"+digest(b.name.toLowerCase());
     let user;
     if(path==="register") {
-      user={name:b.name,uid:randomUUID(),...await credentials(b.password)};
+      check(b.name.toLowerCase()!=="admin",409,"Tên đã được dành riêng.");
+      user={name:b.name,uid:randomUUID(),role:"user",created_at:now(),...await credentials(b.password)};
       const {modified}=await store.setJSON(key,user,{onlyIfNew:true});
       check(modified,409,"Tên đã có người dùng.");
     } else {
@@ -93,15 +95,23 @@ async function dispatch(req,store) {
       await verify(user,b.password);
     }
     const newToken=randomBytes(32).toString("hex");
-    await store.setJSON("session/"+digest(newToken),{uid:user.uid,name:user.name,expires:now()+86400});
+    await store.setJSON("session/"+digest(newToken),{uid:user.uid,name:user.name,version:user.version??0,expires:now()+86400});
     if(sessionKey) await store.delete(sessionKey);
     return reply({ok:true},200,{"set-cookie":cookie(newToken)});
   }
   const session=sessionKey && await json(store,sessionKey);
-  const user=session && session.expires>now()?session:null;
-  if(get && path==="session") return reply({name:user?.name??null,role:user?"user":null,mode:"local",db});
+  const active=session && session.expires>now()?session:null;
+  const account=active && await json(store,"user/"+digest(active.name.toLowerCase()));
+  const user=account && account.uid===active.uid && (active.version??0)===(account.version??0)?account:null;
+  const role=user?(user.role==="admin"?"admin":"user"):null;
+  if(get && path==="session") return reply({name:user?.name??null,role,mode:"local",db});
   const expected=req.headers.get("x-hoanglab-account");
   if(expected!==null && expected!==(user?.name||"")) check(false,409,"Tài khoản đã thay đổi. Hãy tải lại trang.");
+  if(path.startsWith("db/")) {
+    check(role==="admin",403,"Không có quyền truy cập.");
+    check(get,405,"Trang quản trị trực tuyến chỉ cho phép đọc.");
+    return database(store,path,query,reply);
+  }
   const key=user && "data/"+user.uid;
   if(post && path==="change-password") {
     if(!user) loginRequired();
@@ -109,9 +119,13 @@ async function dispatch(req,store) {
     const userKey="user/"+digest(user.name.toLowerCase());
     const old=await store.getWithMetadata(userKey,{type:"json"});
     await verify(old?.data,b.current_password);
-    const {modified}=await store.setJSON(userKey,{...old.data,...await credentials(b.new_password)},{onlyIfMatch:old.etag});
+    const version=(old.data.version??0)+1;
+    const {modified}=await store.setJSON(userKey,{...old.data,version,...await credentials(b.new_password)},{onlyIfMatch:old.etag});
     check(modified,409);
-    return reply({ok:true});
+    const replacement=randomBytes(32).toString("hex");
+    await store.setJSON("session/"+digest(replacement),{uid:user.uid,name:user.name,version,expires:now()+86400});
+    await store.delete(sessionKey);
+    return reply({ok:true},200,{"set-cookie":cookie(replacement)});
   }
   if(del && path==="history") {
     if(!user) loginRequired();

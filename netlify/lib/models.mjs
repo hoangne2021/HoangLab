@@ -177,7 +177,7 @@ export async function live(station) {
   } catch { check(false,503,"Nguồn mô phỏng chưa sẵn sàng. Hãy chọn Phát lại."); }
 }
 
-async function loadCatalog() {
+export async function loadCatalog() {
   catalog ??= unpack(catalog64).then(buf=>{
     const [list,graph]=JSON.parse(new TextDecoder().decode(buf));
     return {list,graph,byId:new Map(list.map(m=>[m[0],m]))};

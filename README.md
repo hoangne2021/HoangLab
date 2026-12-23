@@ -17,6 +17,31 @@ Hệ thống web tương tác tích hợp 4 bài toán Học máy hoàn chỉnh,
 
 ---
 
+## Cấu trúc thư mục và cách chấm thử
+
+Thư mục `py/` trong bài nộp tương ứng với thư mục gốc của [GitHub](https://github.com/hoangne2021/HoangLab). Các đường dẫn và lệnh sau tính từ đây. Tài liệu của bài nộp nằm ở `../document/tieu-luan/` và `../document/slide/`.
+
+| Đường dẫn | Nội dung và điểm bắt đầu |
+| --- | --- |
+| `da1/` | Iris. `train.py` tạo mô hình tuyến tính và kết quả kiểm tra chéo trong `iris.json`. `api.py` nhận bốn số đo. |
+| `da2/` | Wisconsin. `scripts/train.py` chuẩn hóa, chọn tham số SVM rồi xuất `artifacts/`. Xem các nhãn và xác suất trong `holdout.csv`. |
+| `da3/` | AirScope. `uci.zip` chứa dữ liệu gốc. `app/features.py` tạo biến theo giờ, `training/train.py` huấn luyện và `artifacts/` lưu mô hình, số liệu, đoạn phát lại. |
+| `da4/` | MovieMatch. `data/` chứa MovieLens và điều khoản sử dụng. `scripts/build_recommendations.py` tạo các gợi ý. `build_db.py` tạo danh mục chỉ đọc trong `results/catalog.sqlite`. |
+| `frontend/`, `web/` | Mã nguồn React tại `frontend/src/`, tài nguyên tại `frontend/public/`. Thư mục `web/` đã biên dịch sẵn để chạy ngay với Python. |
+| `gateway.py`, `service.py`, `common.py` | Web trung tâm, định tuyến đến từng mô hình, kiểm tra đầu vào, phản hồi và quyền truy cập. Có thể chạy cùng tiến trình hoặc tách thành bốn dịch vụ. |
+| `sso/`, `storage.py` | Dịch vụ đăng nhập chung của bản Python. Router xử lý đăng ký, đăng nhập, phiên, đổi mật khẩu và đăng xuất. Tầng lưu trữ quản lý tài khoản, phiên, lịch sử và mẫu cá nhân. |
+| `netlify/`, `netlify.toml` | Cấu hình bản công khai. `functions/api.mjs` nhận yêu cầu, `lib/api.mjs` quản lý phiên dùng chung, `lib/database.mjs` phục vụ quản trị, `lib/models.mjs` và `model/` phục vụ suy luận. |
+| `scripts/`, `tests/` | `python scripts/check_report.py` tái tính các bảng chính từ kết quả đã lưu, chỉ cần thư viện chuẩn. `tests/test_lab.py` và `tests/netlify.test.mjs` kiểm tra API và mô hình. |
+| Các tệp ở gốc | `run.py` khởi động hệ thống. `train.py` dùng khi cần huấn luyện lại. `export_edge.py` xuất tham số, `batch_export.py` xuất kết quả. Xem thêm `KIEN_TRUC.md`, `Dockerfile` và `compose.yaml`. |
+
+Để kiểm tra đăng nhập dùng chung (SSO), tạo một tài khoản thử từ DA1, dự đoán một bông hoa, rồi chuyển đến DA2, DA3 và DA4 trong cùng trình duyệt. Cả bốn ứng dụng nhận cùng một phiên trên tên miền hiện tại. Khi đăng xuất, phiên dùng chung kết thúc. Dữ liệu khách nằm trên trình duyệt. Tài khoản trực tuyến độc lập với bản Python.
+
+### Quản trị Netlify
+
+Đăng nhập bằng tài khoản đã được cấp quyền để mở [Database Explorer](https://hoanglab.netlify.app/db). Máy chủ kiểm tra vai trò cho mỗi lượt đọc. Sáu bảng cho phép tìm kiếm, phân trang và xuất CSV hoặc JSON. Các giá trị xác thực và phiên không nằm trong bảng xuất. Lịch sử, sao và mẫu lưu thuộc về từng tài khoản. Bản Netlify không hỗ trợ xóa nhật ký của nhiều người từ trang quản trị.
+
+Chỉ chủ sở hữu một bản triển khai mới cần cấp quyền lần đầu. Triển khai mã nguồn, cài và đăng nhập Netlify CLI, liên kết đúng site, rồi chạy `node scripts/create-netlify-admin.mjs SITE_ID /duong/dan/rieng/admin.txt`. Thay hai tham số bằng ID site và đường dẫn mới ngoài kho mã nguồn trên máy cá nhân. Công cụ chỉ tạo khi tên còn trống. Đổi mật khẩu sau khi đăng nhập. Tuyệt đối không đưa tệp mật khẩu, dữ liệu người dùng hay mã truy cập vào bài nộp.
+
 ## 1. Dự đoán và quản lý lịch sử
 
 Có thể thử cả bốn dự án ngay khi mở web. Hãy dùng dữ liệu mẫu trong Wisconsin và tránh nhập thông tin của bệnh nhân.
@@ -24,7 +49,7 @@ Có thể thử cả bốn dự án ngay khi mở web. Hãy dùng dữ liệu m�
 - Khách lưu tối đa 25 phiên mỗi dự án trên trình duyệt. Đăng ký hoặc đăng nhập trước khi dự đoán để đồng bộ trên nhiều thiết bị. Dữ liệu khách tách riêng.
 - Mỗi tài khoản lưu tối đa 2.000 phiên cho từng mô hình. Bấm **Xem thêm** để xem các phiên cũ. Chọn **Áp dụng** để khôi phục đầu vào. Việc mở sẵn trang MovieMatch không tự thêm một phiên.
 - Biểu tượng thùng rác xóa một phiên. **Xóa lịch sử** kèm tên mô hình xóa mọi phiên của mô hình đó. **Xóa toàn bộ lịch sử (4 mô hình)** áp dụng cho tài khoản hiện tại hoặc dữ liệu khách trên trình duyệt. Mọi thao tác đều cần xác nhận. Mẫu lưu nhanh và mẫu gắn sao được giữ lại.
-- Bản công khai dùng Netlify Functions và Netlify Blobs, độc lập với SQLite hoặc PostgreSQL của bản Python. Bản công khai không mở Database Explorer. Tài khoản và lịch sử trên máy cá nhân không được đưa lên web.
+- Bản công khai dùng Netlify Functions và Netlify Blobs, độc lập với SQLite hoặc PostgreSQL của bản Python. Trang quản trị chỉ hiện cho tài khoản được cấp quyền trên cùng bản triển khai. Tài khoản và lịch sử trên máy cá nhân không được đưa lên web.
 - Bản Python chỉ tạo quản trị viên mới khi đặt biến môi trường `ADMIN_PASSWORD` trước lúc khởi tạo. Đặt `ADMIN_USER` nếu muốn dùng tên khác `admin`. Chọn mật khẩu riêng dài ít nhất 10 ký tự. Với cơ sở dữ liệu cũ, đổi mật khẩu quản trị qua trang tài khoản trước khi đưa máy chủ ra Internet.
 
 ## 2. Chạy trên máy (Local)
@@ -56,7 +81,7 @@ Các mô hình dùng tham số đã học trong thư mục da1, da2 và dữ li�
 
 Dự án đã được cấu hình sẵn bằng **Render Blueprint** (`render.yaml`):
 
-1. Đẩy mã nguồn `HoangLab/` lên GitHub:
+1. Dùng bản đã đẩy lên GitHub hoặc đẩy một bản riêng của dự án:
    ```bash
    cd HoangLab
    git init && git add . && git commit -m "Deploy HoangLab"

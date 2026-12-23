@@ -2,7 +2,7 @@
 
 ## 1. Kiến trúc tổng thể
 
-Bản [Netlify](https://hoanglab.netlify.app/) dùng cùng giao diện React. Netlify Functions xử lý suy luận với tham số xuất từ Python. Netlify Blobs tách dữ liệu theo mã tài khoản, dùng đọc nhất quán mạnh và điều kiện ETag khi ghi. Bản này không mở bảng quản trị. Mô tả Gateway và SQL bên dưới áp dụng cho bản Python.
+Bản [Netlify](https://hoanglab.netlify.app/) dùng cùng giao diện React. Netlify Functions xử lý suy luận với tham số xuất từ Python. Netlify Blobs tách dữ liệu theo mã tài khoản, dùng đọc nhất quán mạnh và điều kiện ETag khi ghi. Khi đăng nhập bằng tài khoản quản trị, giao diện tự chuyển tới /db. Máy chủ xác minh vai trò từ bản ghi tài khoản ở mỗi yêu cầu. Sáu bảng của Database Explorer hỗ trợ đọc và xuất dữ liệu. Người dùng không thể tự cấp quyền qua đăng ký. Mô tả Gateway và SQL bên dưới áp dụng cho bản Python.
 
 **HoangLab** sử dụng kiến trúc **Modular Gateway + Lazy ASGI / Microservice**:
 
@@ -10,8 +10,8 @@ Bản [Netlify](https://hoanglab.netlify.app/) dùng cùng giao diện React. Ne
   - **Trang bìa Showreel Video (`Cover.tsx`)**: Màn hình mở đầu mặc định khi truy cập `/` phát video **Showreel 12 giây** (`hoanglab-showreel.mp4`) tổng quan 4 dự án, chuyển chương nhanh, chuyển đổi sang chân dung `hoang-cover.webp` và truy cập nhanh các mô hình (hoặc Database Viewer khi đăng nhập Admin).
   - **Cài đặt, Song ngữ & Chiều sâu trường ảnh (`i18n.ts`, `AmbientStage.tsx`, `Lab.tsx`)**: Hỗ trợ chuyển đổi tức thì **Tiếng Việt / English**, **Sáng / Tối**, **Hiệu ứng Đầy đủ / Giảm nhẹ**, **Bố cục Lưới / Danh sách** và bật/tắt Trang bìa khởi động. Mỗi tab DA có lớp loang màu chủ đề cùng 7 phần tử vector chuyển động nổi 3 lớp chiều sâu DoF (xa `blur 5px`, giữa `blur 1px`, tiền cảnh `blur 3.5px`).
   - **Nhập liệu `+/-`, Trình phát Video DA3 & Lịch sử gắn sao (`Experiments.tsx`, `shared.tsx`)**: Nâng cấp nút điều chỉnh bước nhảy `+/-` (`NumberStepper`) tại DA1, DA2, DA3; chế độ phát lại DA3 tự động phát liên tục dạng video có tua nhanh `1x/2x/3x`, tạm dừng, tua ngược/tới 6 giờ; lưu lịch sử suy luận và lọc/đánh dấu nhiều mẫu sao ngay trong từng tab cùng bộ xuất JSON / CSV / In PDF.
-  - **Database Explorer phân quyền Admin (`DatabaseView.tsx`)**: Ẩn hoàn toàn trên điều hướng đối với khách và thành viên thường; chỉ hiển thị khi đăng nhập tài khoản có quyền `admin` để xem, lọc, tìm kiếm, xóa log và xuất bảng dữ liệu.
-- **API Gateway (`gateway.py`)**: FastAPI phục vụ tệp tĩnh SPA (`/`, `/cover`, `/db`, `/da1`–`/da4`), bảo vệ CSRF qua header `X-HoangLab-Request`, xác thực phiên, **đổi mật khẩu (`POST /api/change-password`)**, khóa quyền Admin (`/api/db/*` trả HTTP 403 nếu không phải `admin`), định tuyến tới 4 mô đun ML và tự động ghi log lịch sử suy luận vào `prediction_logs`.
+  - **Database Explorer phân quyền Admin (`DatabaseView.tsx`)**: Ẩn hoàn toàn trên điều hướng đối với khách và thành viên thường; chỉ hiển thị khi đăng nhập tài khoản có quyền `admin` để xem, lọc, tìm kiếm, xuất bảng dữ liệu và xóa log trên bản Python.
+- **API Gateway và SSO (`gateway.py`, `sso/`)**: FastAPI phục vụ tệp tĩnh SPA (`/`, `/cover`, `/db`, `/da1`–`/da4`), bảo vệ CSRF qua header `X-HoangLab-Request`, xác thực phiên, **đổi mật khẩu (`POST /api/change-password`)**, khóa quyền Admin (`/api/db/*` trả HTTP 403 nếu không phải `admin`), định tuyến tới 4 mô đun ML và tự động ghi log lịch sử suy luận vào `prediction_logs`.
 - **4 Dịch vụ ML độc lập (`da1`..`da4`)**: Có thể chạy trong cùng tiến trình (ASGI lười tải bằng `@lru_cache`, tối ưu RAM < 512MB cho Render Free) hoặc tách thành 4 dịch vụ HTTP qua `DA1_URL`..`DA4_URL` / Docker Compose.
 
 ---

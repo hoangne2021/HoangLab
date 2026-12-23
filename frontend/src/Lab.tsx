@@ -258,7 +258,7 @@ function Account({ close, user, refresh, guest, lang }: any) {
         register ? "register" : "login",
         Object.fromEntries(new FormData(e.target)),
       );
-      await refresh();
+      await refresh(true);
       close();
     } catch (e: any) {
       fail(e.message);
@@ -808,11 +808,14 @@ export default function Lab({ initial = 0, initialCover = false }) {
   const t = getT(lang);
   const login = () => show(true);
   const sessionRequest = useRef(0);
-  const refresh = async () => {
+  const refresh = async (afterLogin = false) => {
     const generation = ++sessionRequest.current;
     try {
       const session = await api("session?tab=" + ids[id]);
-      if (generation === sessionRequest.current) account(session);
+      if (generation === sessionRequest.current) {
+        account(session);
+        if (afterLogin === true && session.role === "admin" && id !== 5) navigateTo(5);
+      }
     } catch (error: any) {
       if (generation === sessionRequest.current) account({ error: error.message });
     }
@@ -1012,7 +1015,7 @@ export default function Lab({ initial = 0, initialCover = false }) {
           <main id="main" tabIndex={-1}>
             <div key={id} className={back ? "page reverse" : "page"}>
               {id === 5 ? (
-                <DatabaseView lang={lang} isAdmin={isAdmin} openLogin={login} />
+                <DatabaseView key={user.name || "guest"} engine={user.db?.engine} lang={lang} isAdmin={isAdmin} openLogin={login} />
               ) : id ? (
                 user.mode ? <Workspace
                   key={user.name || ""}
