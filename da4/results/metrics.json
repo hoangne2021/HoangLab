@@ -1,0 +1,48 @@
+{
+  "eligible": 2269,
+  "ratings_kept": 81116,
+  "users_kept": 610,
+  "with_results": 2269,
+  "edges": 45324,
+  "full_lists": 2258,
+  "movies": 9742,
+  "ratings": 100836,
+  "users": 610,
+  "tags": 3683,
+  "no_rating": 18,
+  "genre_matches": 84,
+  "evaluation": {
+    "training_users": 488,
+    "training_ratings": 83075,
+    "test_users": 122,
+    "test_ratings": 17761,
+    "evaluated": 121,
+    "queries": 7312,
+    "seed": 42,
+    "k": 10,
+    "train_model": {
+      "eligible": 2000,
+      "ratings_kept": 64160,
+      "users_kept": 488,
+      "with_results": 2000,
+      "edges": 39924,
+      "full_lists": 1990
+    },
+    "distinct_recommended": {
+      "MovieMatch": 1870,
+      "Popular": 11
+    },
+    "metrics": {
+      "MovieMatch": {
+        "precision": 0.1458708219298397,
+        "recall": 0.03632944755259682,
+        "hit_rate": 0.6081261578216306
+      },
+      "Popular": {
+        "precision": 0.31873145113941564,
+        "recall": 0.08137062044261542,
+        "hit_rate": 0.8051197904544688
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: hoanglab
+    runtime: python
+    plan: free
+    autoDeployTrigger: commit
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn gateway:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: SECURE_COOKIE
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hoanglab-db
+          property: connectionString
+
+databases:
+  - name: hoanglab-db
+    plan: free
+    databaseName: hoanglab
+    user: hoanglab

@@ -1,0 +1,28 @@
+[build]
+  command = "npm run build"
+  publish = "web"
+  functions = "netlify/functions"
+[build.environment]
+  NODE_VERSION = "22"
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/da*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/cover"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/db"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "SAMEORIGIN"

@@ -16,3 +16,6 @@ state/
 exports/
 docs/*.pdf
 QR_HoangLab.svg
+# Generated duplicates; Netlify loads the originals from da3/ and da4/.
+netlify/model/*.json
+!netlify/model/trees.json

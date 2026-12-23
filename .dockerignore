@@ -1,0 +1,10 @@
+**/.venv
+**/__pycache__
+state
+tests
+frontend
+da3/uci.zip
+da4/data
+da4/results/*.csv
+*.zip
+.git

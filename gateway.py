@@ -84,6 +84,11 @@ async def limits(request, call_next):
         )
         if not length.isdigit() or int(length) > 16384:
             return JSONResponse({"error": "Dữ liệu vượt giới hạn."}, status_code=413)
+    expected = request.headers.get("x-hoanglab-account")
+    if expected is not None and path.startswith("/api/"):
+        session = await asyncio.to_thread(storage.current, request)
+        if expected != (session[1] if session else ""):
+            return JSONResponse({"error": "Tài khoản đã thay đổi. Hãy tải lại trang."}, status_code=409)
     resp = await call_next(request)
     if path.startswith("/api/") and not path.endswith("/info"):
         resp.headers["Cache-Control"] = "private, no-store"
@@ -278,9 +283,6 @@ async def history_owner(request: Request, project: str | None = None):
     user = await asyncio.to_thread(storage.current, request)
     if not user:
         raise HTTPException(401, "Hãy đăng nhập lại để quản lý lịch sử.")
-    expected = request.headers.get("x-hoanglab-account")
-    if expected is not None and expected != user[1]:
-        raise HTTPException(409, "Tài khoản đã thay đổi. Hãy tải lại trang.")
     return user[0]
 
 

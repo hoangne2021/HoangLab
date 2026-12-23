@@ -1,0 +1,68 @@
+name: hoang-lab
+services:
+  gateway:
+    build:
+      context: .
+      target: gateway
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      DA1_URL: http://da1:8000
+      DA2_URL: http://da2:8000
+      DA3_URL: http://da3:8000
+      DA4_URL: http://da4:8000
+    volumes: ["state:/srv/state"]
+    restart: unless-stopped
+  da1:
+    build:
+      context: .
+      target: model
+      args:
+        MODULE: da1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/da1/health', timeout=4)"]
+      interval: 30s
+      start_period: 20s
+      timeout: 5s
+      retries: 3
+  da2:
+    build:
+      context: .
+      target: model
+      args:
+        MODULE: da2
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/da2/health', timeout=4)"]
+      interval: 30s
+      start_period: 20s
+      timeout: 5s
+      retries: 3
+  da3:
+    build:
+      context: .
+      target: model
+      args:
+        MODULE: da3
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/da3/health', timeout=4)"]
+      interval: 30s
+      start_period: 20s
+      timeout: 5s
+      retries: 3
+  da4:
+    build:
+      context: .
+      target: model
+      args:
+        MODULE: da4
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/da4/health', timeout=4)"]
+      interval: 30s
+      start_period: 20s
+      timeout: 5s
+      retries: 3
+volumes:
+  state: {}
