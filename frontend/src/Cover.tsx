@@ -187,15 +187,10 @@ export default function Cover({
               <span>{t.cover.enter}</span>
               <ArrowRight size={18} />
             </button>
-            {isAdmin && (
-              <button
-                className="minor"
-                onClick={() => triggerEnter("db")}
-              >
-                <Database size={17} />
-                <span>{t.cover.exploreDb}</span>
-              </button>
-            )}
+            <a className="minor cover-db" href="/db">
+              <Database size={17} />
+              <span>{isAdmin ? t.cover.exploreDb : t.db.adminLink}</span>
+            </a>
           </div>
 
           <div className="cover-quick anim-stagger" style={{ "--i": 5 } as any}>

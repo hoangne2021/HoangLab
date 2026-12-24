@@ -17,10 +17,10 @@ import { Lang, getT } from "./i18n";
 import { api, fmt } from "./shared";
 
 const TABLE_KEYS = [
+  "users",
   "prediction_logs",
   "starred_items",
   "saved_samples",
-  "users",
   "catalog_movies",
   "catalog_neighbors",
 ] as const;
@@ -29,16 +29,18 @@ export default function DatabaseView({
   lang,
   isAdmin,
   engine,
-  openLogin,
+  username,
+  signIn,
 }: {
   lang: Lang;
   engine?: string;
   isAdmin: boolean;
-  openLogin: () => void;
+  username: string | null;
+  signIn: (form: FormData) => Promise<void>;
 }) {
   const t = getT(lang);
   const [overview, setOverview] = useState<any>(null);
-  const [table, setTable] = useState<string>("prediction_logs");
+  const [table, setTable] = useState<string>("users");
   const [rowsData, setRowsData] = useState<any>(null);
   const [q, setQ] = useState("");
   const [project, setProject] = useState("");
@@ -46,6 +48,7 @@ export default function DatabaseView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const limit = 20;
   const requestId = useRef(0);
   const online = engine === "blobs";
@@ -86,6 +89,28 @@ export default function DatabaseView({
     if (isAdmin) loadRows(table, offset, q, project);
   }, [table, offset, project, isAdmin]);
 
+  async function loginAdmin(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      await signIn(new FormData(event.currentTarget));
+    } catch (failure: any) {
+      setError(online && failure.status === 401 ? t.db.cloudLoginError : failure.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function selectTable(next: string) {
+    if (next !== table) {
+      setQ("");
+      setProject("");
+      setTable(next);
+      setOffset(0);
+    }
+  }
+
   if (!isAdmin) {
     return (
       <section className="workspace dbview">
@@ -93,11 +118,24 @@ export default function DatabaseView({
           <span className="appicon">
             <LockKeyhole size={30} />
           </span>
-          <h2>{t.db.adminOnlyTitle}</h2>
-          <p>{t.db.adminOnlyDesc}</p>
-          <button type="button" className="primary" onClick={openLogin}>
-            {t.db.openLogin}
-          </button>
+          <h1>{t.db.title}</h1>
+          <p>{username ? t.db.memberOnly : online ? t.db.cloudNote : t.db.adminOnlyDesc}</p>
+          <form onSubmit={loginAdmin} className="admin-form" aria-label={t.db.openLogin}>
+            <label>
+              {t.account.username}
+              <input name="name" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                defaultValue={online ? "admin" : ""} required minLength={3} maxLength={32} />
+            </label>
+            <label>
+              {t.account.password}
+              <input name="password" type="password" autoComplete="current-password"
+                required minLength={10} maxLength={128} />
+            </label>
+            {error && <p className="err" role="alert">{error}</p>}
+            <button type="submit" className="primary fill" disabled={submitting}>
+              <Database size={18} /> {submitting ? t.workspace.loading : t.db.adminSubmit}
+            </button>
+          </form>
         </div>
       </section>
     );
@@ -155,7 +193,7 @@ export default function DatabaseView({
           <Database size={34} />
         </div>
         <div>
-          <small>ADMIN · DATABASE &amp; PERSISTENCE</small>
+          <small>{t.account.adminBadge} · {username}</small>
           <h1>{t.db.title}</h1>
           <p>{t.db.subtitle}</p>
         </div>
@@ -192,10 +230,7 @@ export default function DatabaseView({
               key={tb.name}
               type="button"
               className={`panel db-stat-card clickable ${table === tb.name ? "active" : ""}`}
-              onClick={() => {
-                setTable(tb.name);
-                setOffset(0);
-              }}
+              onClick={() => selectTable(tb.name)}
             >
               <div className="pair">
                 <small>{(t.db.tables as any)[tb.name] || tb.name}</small>
@@ -216,10 +251,7 @@ export default function DatabaseView({
                 key={k}
                 type="button"
                 aria-pressed={table === k}
-                onClick={() => {
-                  setTable(k);
-                  setOffset(0);
-                }}
+                onClick={() => selectTable(k)}
               >
                 {(t.db.tables as any)[k]}
               </button>

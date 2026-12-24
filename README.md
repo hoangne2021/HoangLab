@@ -5,7 +5,7 @@
 **Nguyễn Minh Hoàng** · MSSV 3110524013 · Lớp 24CKDL  
 Trường Đại học Sư phạm – Đại học Đà Nẵng
 
-Hệ thống web tương tác tích hợp 4 bài toán Học máy hoàn chỉnh, mặc định mở **Trang bìa (Cover Page)** kèm **Video Showreel**, **Cài đặt cá nhân hóa** (Dark Mode, Song ngữ Việt–Anh, tùy chỉnh Animation), **hiệu ứng chiều sâu trường ảnh (DoF)** theo chủ đề từng dự án, **nút `+/-` chỉnh số liệu**, **Lịch sử dự đoán & Đánh dấu sao (★)**, **Đổi mật khẩu**, **Admin Database Explorer** (PostgreSQL trên Render / SQLite thống nhất) và **Đầu ra ngoài web**.
+Hệ thống web tương tác tích hợp 4 bài toán Học máy hoàn chỉnh, mặc định mở **Trang bìa (Cover Page)** kèm **Video Showreel**, **Cài đặt cá nhân hóa** (Dark Mode, Song ngữ Việt–Anh, tùy chỉnh Animation), **hiệu ứng chiều sâu trường ảnh (DoF)** theo chủ đề từng dự án, **nút `+/-` chỉnh số liệu**, **Lịch sử dự đoán & Đánh dấu sao (★)**, **Đổi mật khẩu**, **Admin Database Explorer** (Netlify Blobs, PostgreSQL hoặc SQLite) và **Đầu ra ngoài web**.
 
 | Dự án | Mô hình & Thuật toán | Tính năng & Đầu ra nổi bật |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Hệ thống web tương tác tích hợp 4 bài toán Học máy hoàn chỉnh,
 | **DA2 · Wisconsin** (`/da2`) | RBF SVM (`C=10, γ=0.01`) + StandardScaler | Nền hồng + tế bào chuyển động DoF; nút `+/-` cho 30 đặc trưng; mức nguy cơ, biên quyết định RBF, Top 6 Z-score `σ`, ma trận nhầm lẫn. |
 | **DA3 · AirScope** (`/da3`) | Ensemble Stacking (RF + ExtraTrees + HistGB + Ridge) | Nền xanh khí quyển + hạt gió DoF; trình phát lại dạng Video tự động phát (Tạm dừng, Tua ngược/tới 6h, tốc độ **1x / 2x / 3x**); nút `+/-` kịch bản PM2.5; mức AQI & 5 mô hình. |
 | **DA4 · MovieMatch** (`/da4`) | Item-based kNN (Mean-centered Cosine + Shrinkage) | Nền cam điện ảnh + khung phim DoF; KPI tương đồng, thể loại trùng khớp, gắn sao phim & xuất CSV/JSON/PDF. |
-| **Admin Database** (`/db`) | PostgreSQL (`DATABASE_URL`) / SQLite (`hoanglab.sqlite`) | **Chỉ hiển thị khi đăng nhập tài khoản Admin** (`ADMIN_USER` / `ADMIN_PASSWORD`). Xem bảng `prediction_logs`, `starred_items`, `saved_samples`, `users` (ẩn mật khẩu), `catalog_movies`, `catalog_neighbors` & tải CSV/JSON. |
+| **Admin Database** (`/db`) | Netlify Blobs / PostgreSQL (`DATABASE_URL`) / SQLite (`hoanglab.sqlite`) | **Chỉ tài khoản quản trị được xem dữ liệu**. Xem bảng `prediction_logs`, `starred_items`, `saved_samples`, `users` (ẩn mật khẩu), `catalog_movies`, `catalog_neighbors` & tải CSV/JSON. |
 
 ---
 
@@ -38,7 +38,9 @@ Thư mục `py/` trong bài nộp tương ứng với thư mục gốc của [Gi
 
 ### Quản trị Netlify
 
-Đăng nhập bằng tài khoản đã được cấp quyền để mở [Database Explorer](https://hoanglab.netlify.app/db). Máy chủ kiểm tra vai trò cho mỗi lượt đọc. Sáu bảng cho phép tìm kiếm, phân trang và xuất CSV hoặc JSON. Các giá trị xác thực và phiên không nằm trong bảng xuất. Lịch sử, sao và mẫu lưu thuộc về từng tài khoản. Bản Netlify không hỗ trợ xóa nhật ký của nhiều người từ trang quản trị.
+Chọn **Quản trị** trên trang bìa hoặc vào [Database Explorer](https://hoanglab.netlify.app/db). Dùng mật khẩu của tài khoản quản trị đã cấp trên Netlify. Bản Python có tài khoản và mật khẩu riêng. Nếu trình duyệt điền mật khẩu cũ, hãy xóa giá trị đó và nhập lại. Sau khi máy chủ xác nhận phiên quản trị, trang mở bảng người dùng. Bạn cũng có thể mở lại Database từ menu tài khoản. Để thay mật khẩu, chọn tên tài khoản rồi chọn **Đổi mật khẩu**.
+
+Máy chủ kiểm tra vai trò cho mỗi lượt đọc. Sáu bảng cho phép tìm kiếm, phân trang và xuất CSV hoặc JSON. Các giá trị xác thực và phiên không nằm trong bảng xuất. Lịch sử, sao và mẫu lưu thuộc về từng tài khoản. Bản Netlify không hỗ trợ xóa nhật ký của nhiều người từ trang quản trị.
 
 Chỉ chủ sở hữu một bản triển khai mới cần cấp quyền lần đầu. Triển khai mã nguồn, cài và đăng nhập Netlify CLI, liên kết đúng site, rồi chạy `node scripts/create-netlify-admin.mjs SITE_ID /duong/dan/rieng/admin.txt`. Thay hai tham số bằng ID site và đường dẫn mới ngoài kho mã nguồn trên máy cá nhân. Công cụ chỉ tạo khi tên còn trống. Đổi mật khẩu sau khi đăng nhập. Tuyệt đối không đưa tệp mật khẩu, dữ liệu người dùng hay mã truy cập vào bài nộp.
 

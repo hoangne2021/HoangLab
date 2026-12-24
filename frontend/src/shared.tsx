@@ -43,6 +43,8 @@ export async function api(
 ) {
   const r = await fetch("/api/" + path, {
     method,
+    credentials: "same-origin",
+    cache: path.startsWith("session") || path.startsWith("db/") ? "no-store" : "default",
     body: body ? JSON.stringify(body) : undefined,
     headers: {
       ...(body ? { "Content-Type": "application/json" } : {}),
@@ -53,11 +55,11 @@ export async function api(
   });
   const data: any = await r.json().catch(() => null);
   if (!r.ok || !data)
-    throw new Error(
+    throw Object.assign(new Error(
       data?.error ||
         data?.detail?.toString() ||
         "Không kết nối được dịch vụ. Hãy thử lại.",
-    );
+    ), { status: r.status });
   return data;
 }
 

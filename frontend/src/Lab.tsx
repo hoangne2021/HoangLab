@@ -240,7 +240,7 @@ function SettingsModal({
   );
 }
 
-function Account({ close, user, refresh, guest, lang }: any) {
+function Account({ close, user, refresh, signIn, openDb, guest, lang }: any) {
   const t = getT(lang);
   const [register, change] = useState(false),
     [pwOpen, setPwOpen] = useState(false),
@@ -253,15 +253,14 @@ function Account({ close, user, refresh, guest, lang }: any) {
     e.preventDefault();
     wait(true);
     fail("");
+    const form = new FormData(e.currentTarget);
     try {
-      await api(
-        register ? "register" : "login",
-        Object.fromEntries(new FormData(e.target)),
-      );
-      await refresh(true);
+      await signIn(form, register);
       close();
     } catch (e: any) {
-      fail(e.message);
+      const isCloudAdmin = !register && user.db?.engine === "blobs" &&
+        String(form.get("name")).trim().toLowerCase() === "admin";
+      fail(isCloudAdmin && e.status === 401 ? t.db.cloudLoginError : e.message);
     } finally {
       wait(false);
     }
@@ -312,6 +311,11 @@ function Account({ close, user, refresh, guest, lang }: any) {
               {user.role === "admin" ? t.account.adminBadge : t.account.memberBadge}
             </span>
           </div>
+          {user.role === "admin" && (
+            <button type="button" className="primary fill db-account-link" onClick={openDb}>
+              <Database size={18} /> {t.cover.exploreDb}
+            </button>
+          )}
           <p>{t.account.savedNote}</p>
 
           {local && (
@@ -413,7 +417,9 @@ function Account({ close, user, refresh, guest, lang }: any) {
       ) : (
         <>
           <p>{t.account.loginPrompt}</p>
-          {local ? (
+          {!user.mode ? (
+            <Wait q={{error: user.error, reload: refresh}} lang={lang} />
+          ) : local ? (
             <form onSubmit={submit}>
               <label>
                 {t.account.username}
@@ -465,6 +471,11 @@ function Account({ close, user, refresh, guest, lang }: any) {
             <p className="err" role="alert">
               {error}
             </p>
+          )}
+          {local && !register && (
+            <button type="button" onClick={openDb} className="minor fill">
+              <Shield size={16} /> {t.db.openLogin}
+            </button>
           )}
           <button onClick={guest} className="minor fill">
             <UserRound size={18} />
@@ -808,16 +819,47 @@ export default function Lab({ initial = 0, initialCover = false }) {
   const t = getT(lang);
   const login = () => show(true);
   const sessionRequest = useRef(0);
-  const refresh = async (afterLogin = false) => {
+  const signingIn = useRef(false);
+  const getSession = () => api("session?tab=" + ids[id]);
+  const refresh = async () => {
+    if (signingIn.current) return;
     const generation = ++sessionRequest.current;
     try {
-      const session = await api("session?tab=" + ids[id]);
-      if (generation === sessionRequest.current) {
-        account(session);
-        if (afterLogin === true && session.role === "admin" && id !== 5) navigateTo(5);
-      }
+      const session = await getSession();
+      if (generation === sessionRequest.current) account(session);
     } catch (error: any) {
       if (generation === sessionRequest.current) account({ error: error.message });
+    }
+  };
+
+  // A focus event (e.g. the password manager closing) must not supersede login.
+  const signIn = async (form: FormData, register = false) => {
+    if (signingIn.current) throw new Error(t.workspace.loading);
+    signingIn.current = true;
+    ++sessionRequest.current;
+    const name = String(form.get("name") || "").trim();
+    try {
+      await api(register ? "register" : "login", {name, password: form.get("password")});
+      let session;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt) await new Promise(resolve => setTimeout(resolve, 350 * attempt));
+        try {
+          session = await getSession();
+        } catch (error) {
+          if (attempt === 2) throw new Error(t.account.sessionError);
+          continue;
+        }
+        if (session.name?.toLowerCase() === name.toLowerCase()) break;
+      }
+      if (!session?.name || session.name.toLowerCase() !== name.toLowerCase()) {
+        throw new Error(t.account.cookieError);
+      }
+      account(session);
+      isGuest(false);
+      sessionStorage.removeItem("guest");
+      if (session.role === "admin" && (id !== 5 || cover)) navigateTo(5);
+    } finally {
+      signingIn.current = false;
     }
   };
 
@@ -857,8 +899,13 @@ export default function Lab({ initial = 0, initialCover = false }) {
   useEffect(() => {
     refresh();
     const onFocus = () => { refresh(); };
+    const onRestore = (e: PageTransitionEvent) => { if (e.persisted) refresh(); };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    window.addEventListener("pageshow", onRestore);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pageshow", onRestore);
+    };
   }, [id, cover]);
 
   useEffect(() => {
@@ -1015,7 +1062,10 @@ export default function Lab({ initial = 0, initialCover = false }) {
           <main id="main" tabIndex={-1}>
             <div key={id} className={back ? "page reverse" : "page"}>
               {id === 5 ? (
-                <DatabaseView key={user.name || "guest"} engine={user.db?.engine} lang={lang} isAdmin={isAdmin} openLogin={login} />
+                user.mode ? (
+                  <DatabaseView key={user.name || "guest"} engine={user.db?.engine} lang={lang}
+                    isAdmin={isAdmin} username={user.name} signIn={signIn} />
+                ) : <Wait q={{error: user.error, reload: refresh}} lang={lang} />
               ) : id ? (
                 user.mode ? <Workspace
                   key={user.name || ""}
@@ -1044,12 +1094,10 @@ export default function Lab({ initial = 0, initialCover = false }) {
                 <Sparkles size={15} />
                 {t.nav.cover}
               </button>
-              {isAdmin && (
-                <button type="button" onClick={() => navigateTo(5)}>
-                  <Database size={15} />
-                  {t.nav.db}
-                </button>
-              )}
+              <a {...link(5)}>
+                <Database size={15} />
+                {isAdmin ? t.nav.db : t.db.adminLink}
+              </a>
               <button type="button" onClick={() => setSettingsOpen(true)}>
                 <Settings size={15} />
                 {t.settings.title}
@@ -1075,6 +1123,11 @@ export default function Lab({ initial = 0, initialCover = false }) {
           <Account
             user={user}
             refresh={refresh}
+            signIn={signIn}
+            openDb={() => {
+              show(false);
+              if (id !== 5 || cover) navigateTo(5);
+            }}
             close={() => show(false)}
             guest={enterGuest}
             lang={lang}
