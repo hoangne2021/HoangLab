@@ -12,7 +12,10 @@ import {
   ChevronRight,
   HardDrive,
   LockKeyhole,
+  Pencil,
+  ExternalLink,
 } from "lucide-react";
+import DatabaseEditor, { type Selection } from "./DatabaseEditor";
 import { Lang, getT } from "./i18n";
 import { api, fmt } from "./shared";
 
@@ -31,12 +34,14 @@ export default function DatabaseView({
   engine,
   username,
   signIn,
+  refreshSession,
 }: {
   lang: Lang;
   engine?: string;
   isAdmin: boolean;
   username: string | null;
   signIn: (form: FormData) => Promise<void>;
+  refreshSession: () => void;
 }) {
   const t = getT(lang);
   const [overview, setOverview] = useState<any>(null);
@@ -48,6 +53,7 @@ export default function DatabaseView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [selected, select] = useState<Selection | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const limit = 20;
   const requestId = useRef(0);
@@ -73,7 +79,11 @@ export default function DatabaseView({
         project: proj,
       });
       const res = await api(`db/table/${tbl}?${params.toString()}`);
-      if (serial === requestId.current) setRowsData(res);
+      if (serial === requestId.current) {
+        if (off > 0 && off >= res.total) {
+          setOffset(Math.max(0, Math.floor((res.total - 1) / limit) * limit));
+        } else setRowsData(res);
+      }
     } catch (e: any) {
       if (serial === requestId.current) { setRowsData(null); setError(e.message); }
     } finally {
@@ -104,6 +114,8 @@ export default function DatabaseView({
 
   function selectTable(next: string) {
     if (next !== table) {
+      setRowsData(null);
+      setNotice("");
       setQ("");
       setProject("");
       setTable(next);
@@ -143,8 +155,23 @@ export default function DatabaseView({
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
+    setNotice("");
     setOffset(0);
-    loadRows(table, 0, q, project);
+    if (!offset) loadRows(table, 0, q, project);
+  }
+
+  function chooseRow(row: any[], index: number, remove: boolean) {
+    const record = Object.fromEntries(rowsData.columns.map((col: string, i: number) => [col, row[i]]));
+    select({ table, row: record, revision: rowsData.revisions[index], remove });
+    setNotice("");
+  }
+
+  function afterSave() {
+    if (selected?.table === "users" && selected.row.name === username) refreshSession();
+    setNotice(selected?.remove ? t.db.removed : t.db.saved);
+    select(null);
+    loadRows();
+    loadOverview().catch(e => setError(e.message));
   }
 
   async function clearLogs() {
@@ -163,13 +190,17 @@ export default function DatabaseView({
 
   const formatCell = (col: string, val: any) => {
     if (val === null || val === undefined) return "—";
-    if (col === "created_at" || col === "changed") {
+    if (col === "id" && typeof val === "string" && val.length > 16)
+      return <details className="db-id"><summary>{val.slice(0, 8)}…</summary><code>{val}</code></details>;
+    if (col === "locked") return <span className={val ? "db-locked" : "db-active"}>{val ? t.db.locked : t.db.active}</span>;
+    if (col === "display_name" && !val) return "—";
+    if (col === "created_at" || col === "changed" || col === "edited_at") {
       const d = new Date(Number(val) * 1000);
       return isNaN(d.getTime())
         ? String(val)
         : d.toLocaleString(lang === "vi" ? "vi-VN" : "en-US", {
             dateStyle: "short",
-            timeStyle: "short",
+            timeStyle: "medium",
           });
     }
     if (col === "latency_ms") return `${fmt(val, 2, lang)} ms`;
@@ -185,6 +216,15 @@ export default function DatabaseView({
   };
 
   const total = rowsData?.total || 0;
+  const editable = online && Boolean(rowsData?.revisions);
+  const headings: Record<string, string> = {
+    name: t.account.username, actor: t.account.username, role: t.db.role, locked: t.db.status,
+    display_name: t.db.displayName, input_json: t.db.input, output_json: t.db.output,
+    created_at: t.db.createdAt, edited_at: t.db.editedAt, label: t.db.label, project: t.db.project,
+  };
+  const columns: string[] = rowsData?.columns || [];
+  const visible = columns.filter(c => c !== "id");
+  if (columns.includes("id")) visible.push("id");
 
   return (
     <section className="workspace dbview">
@@ -223,7 +263,7 @@ export default function DatabaseView({
                 ? t.db.enginePg
                 : t.db.engineSqlite}
             </h3>
-            <small>{online ? (lang === "vi" ? "Chỉ đọc và xuất dữ liệu" : "Read and export only") : overview.label}</small>
+            <small>{overview.label}</small>
           </div>
           {overview.tables.slice(0, 4).map((tb: any) => (
             <button
@@ -244,6 +284,20 @@ export default function DatabaseView({
       )}
 
       <div className="panel db-panel">
+        {online && (
+          <details className="db-guide">
+            <summary>{t.db.guide}</summary>
+            <ol>
+              <li>{t.db.guideCreate}</li>
+              <li>{t.db.guideFind}</li>
+              <li>{t.db.guideEdit}</li>
+            </ol>
+            <p>{t.db.guideOwner}</p>
+            <a href="https://app.netlify.com/projects/hoanglab/blobs" target="_blank" rel="noreferrer">
+              {t.db.guideLink} <ExternalLink size={15} />
+            </a>
+          </details>
+        )}
         <div className="db-toolbar">
           <div className="chips">
             {TABLE_KEYS.map((k) => (
@@ -280,6 +334,7 @@ export default function DatabaseView({
             <Search />
             <input
               type="search"
+              aria-label={t.db.searchPlaceholder}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={t.db.searchPlaceholder}
@@ -289,6 +344,7 @@ export default function DatabaseView({
             table === "saved_samples" ||
             table === "starred_items") && (
             <select
+              aria-label={t.db.project}
               value={project}
               onChange={(e) => {
                 setProject(e.target.value);
@@ -304,13 +360,13 @@ export default function DatabaseView({
             </select>
           )}
           <button type="submit" className="primary" style={{ height: 42 }}>
-            {t.db.refresh}
+            {t.db.search}
           </button>
         </form>
 
         <p className="db-privacy">
           <ShieldCheck size={16} />
-          <span>{t.db.privacyNote}</span>
+          <span>{table.startsWith("catalog_") ? t.db.catalogLabel : t.db.privacyNote}</span>
         </p>
 
         {notice && (
@@ -331,16 +387,27 @@ export default function DatabaseView({
             <table className="db-table">
               <thead>
                 <tr>
-                  {rowsData.columns.map((c: string) => (
-                    <th key={c}>{c}</th>
+                  {editable && <th scope="col">{t.db.actions}</th>}
+                  {visible.map(c => (
+                    <th key={c} scope="col" title={c}>{headings[c] || c}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {rowsData.rows.map((row: any[], rIdx: number) => (
                   <tr key={rIdx}>
-                    {row.map((cell: any, cIdx: number) => (
-                      <td key={cIdx}>{formatCell(rowsData.columns[cIdx], cell)}</td>
+                    {editable && <td>
+                      <div className="db-row-actions">
+                        <button className="chipbtn" type="button" onClick={() => chooseRow(row, rIdx, false)}>
+                          <Pencil size={15} />{t.db.edit}
+                        </button>
+                        {table !== "users" && <button type="button" className="delete-entry" onClick={() => chooseRow(row, rIdx, true)}>
+                          <Trash2 size={15} />{t.history.remove}
+                        </button>}
+                      </div>
+                    </td>}
+                    {visible.map(c => (
+                      <td key={c}>{formatCell(c, row[columns.indexOf(c)])}</td>
                     ))}
                   </tr>
                 ))}
@@ -377,6 +444,8 @@ export default function DatabaseView({
           </div>
         </div>
       </div>
+      {selected && username && <DatabaseEditor selected={selected} lang={lang} username={username}
+        close={() => select(null)} saved={afterSave} />}
     </section>
   );
 }

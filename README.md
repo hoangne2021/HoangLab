@@ -40,9 +40,26 @@ Thư mục `py/` trong bài nộp tương ứng với thư mục gốc của [Gi
 
 Chọn **Quản trị** trên trang bìa hoặc vào [Database Explorer](https://hoanglab.netlify.app/db). Dùng mật khẩu của tài khoản quản trị đã cấp trên Netlify. Bản Python có tài khoản và mật khẩu riêng. Nếu trình duyệt điền mật khẩu cũ, hãy xóa giá trị đó và nhập lại. Sau khi máy chủ xác nhận phiên quản trị, trang mở bảng người dùng. Bạn cũng có thể mở lại Database từ menu tài khoản. Để thay mật khẩu, chọn tên tài khoản rồi chọn **Đổi mật khẩu**.
 
-Máy chủ kiểm tra vai trò cho mỗi lượt đọc. Sáu bảng cho phép tìm kiếm, phân trang và xuất CSV hoặc JSON. Các giá trị xác thực và phiên không nằm trong bảng xuất. Lịch sử, sao và mẫu lưu thuộc về từng tài khoản. Bản Netlify không hỗ trợ xóa nhật ký của nhiều người từ trang quản trị.
+Máy chủ kiểm tra quyền quản trị cho từng yêu cầu đọc và ghi. Sáu bảng cho phép tìm kiếm, phân trang và xuất CSV hoặc JSON. Các giá trị xác thực và phiên không nằm trong bảng xuất. Lịch sử, sao và mẫu lưu thuộc về từng tài khoản. Bản Netlify không hỗ trợ xóa nhật ký của nhiều người từ trang quản trị.
 
 Chỉ chủ sở hữu một bản triển khai mới cần cấp quyền lần đầu. Triển khai mã nguồn, cài và đăng nhập Netlify CLI, liên kết đúng site, rồi chạy `node scripts/create-netlify-admin.mjs SITE_ID /duong/dan/rieng/admin.txt`. Thay hai tham số bằng ID site và đường dẫn mới ngoài kho mã nguồn trên máy cá nhân. Công cụ chỉ tạo khi tên còn trống. Đổi mật khẩu sau khi đăng nhập. Tuyệt đối không đưa tệp mật khẩu, dữ liệu người dùng hay mã truy cập vào bài nộp.
+
+#### Kiểm tra và chỉnh sửa dữ liệu trên web
+
+1. Sau khi đăng nhập HoangLab trên cùng trình duyệt, mở [DA1](https://hoanglab.netlify.app/da1). Chọn một mẫu hoa, bấm **Dự đoán loài hoa** và ghi nhớ bốn số đo. Khách chỉ lưu lịch sử trên trình duyệt.
+2. Mở [Database](https://hoanglab.netlify.app/db) bằng tài khoản quản trị. Trong **Lịch sử dự đoán**, chọn **DA1**, nhập tên đăng nhập và bấm **Tìm kiếm**. Đối chiếu thời điểm tạo và số đo. Có thể xuất CSV hoặc JSON trước khi chỉnh sửa.
+3. Chọn **Sửa** ở đầu dòng, điều chỉnh số đo, bấm **Lưu thay đổi** rồi **Làm mới**. Kiểm tra đầu vào mới, kết quả tính lại và cột **Lần sửa cuối**. Nếu có người vừa cập nhật bản ghi, hãy tải lại để xem giá trị mới trước khi sửa tiếp.
+4. Để dọn phiên thử, chọn **Xóa** trên đúng dòng rồi **Xác nhận xóa**. Việc xóa một bản ghi không thể hoàn tác. Các mẫu gắn sao và mẫu lưu nhanh độc lập với lịch sử.
+
+| Bảng trên Netlify | Thao tác của quản trị viên |
+| --- | --- |
+| Tài khoản | Chỉnh tên hiển thị, khóa hoặc mở khóa thành viên. Khóa sẽ kết thúc phiên đăng nhập. Không thể khóa quản trị viên, cấp quyền, đổi tên đăng nhập hay mật khẩu của người khác. Bản xuất tài khoản chỉ gồm tên đăng nhập, vai trò và ngày tạo. |
+| Lịch sử dự đoán | Sửa đầu vào để hệ thống chạy lại mô hình và thay kết quả trong chính phiên đó. Thời gian tạo giữ nguyên. Có thể xóa từng phiên. |
+| Mẫu gắn sao | Đổi nhãn hoặc xóa từng mẫu. |
+| Mẫu lưu nhanh | Sửa số đo Iris, mã mẫu Wisconsin, trạm và giờ AirScope hoặc mã phim MovieLens. Có thể xóa từng mẫu. |
+| Danh mục phim và đồ thị láng giềng | Tra cứu và xuất dữ liệu. Hai bảng chỉ đọc này nằm trong gói mô hình DA4. |
+
+Chủ dự án có thể [mở Netlify Blobs](https://app.netlify.com/projects/hoanglab/blobs) bằng tài khoản Netlify có quyền trên dự án. Vào **Data & Storage → Blobs → hoanglab-v1 → data/**. Mỗi tệp tương ứng với một tài khoản từng ghi dữ liệu. Tải tệp để xem dữ liệu JSON của từng dự án với các mục `history`, `stars` và `item`. Khóa tệp là mã nội bộ. Để tìm theo tên đăng nhập, dùng Database trên HoangLab. Không chia sẻ tệp dữ liệu tài khoản hoặc phiên đăng nhập. Xem [hướng dẫn Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/#netlify-blobs-ui).
 
 ## 1. Dự đoán và quản lý lịch sử
 

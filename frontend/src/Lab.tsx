@@ -305,7 +305,7 @@ function Account({ close, user, refresh, signIn, openDb, guest, lang }: any) {
       {user.name ? (
         <>
           <div className="pair" style={{ marginTop: 8 }}>
-            <strong style={{ fontSize: "1.1rem" }}>{user.name}</strong>
+            <strong style={{ fontSize: "1.1rem" }}>{user.displayName ? user.displayName + " (@" + user.name + ")" : user.name}</strong>
             <span className={`role-pill ${user.role === "admin" ? "admin" : ""}`}>
               <Shield size={13} />
               {user.role === "admin" ? t.account.adminBadge : t.account.memberBadge}
@@ -1054,7 +1054,7 @@ export default function Lab({ initial = 0, initialCover = false }) {
               <button className="primary account" onClick={login}>
                 <UserRound />
                 <span>
-                  {user.name || (guest ? t.account.guest : t.account.login)}
+                  {user.displayName || user.name || (guest ? t.account.guest : t.account.login)}
                 </span>
               </button>
             </div>
@@ -1064,7 +1064,7 @@ export default function Lab({ initial = 0, initialCover = false }) {
               {id === 5 ? (
                 user.mode ? (
                   <DatabaseView key={user.name || "guest"} engine={user.db?.engine} lang={lang}
-                    isAdmin={isAdmin} username={user.name} signIn={signIn} />
+                    isAdmin={isAdmin} username={user.name} signIn={signIn} refreshSession={refresh} />
                 ) : <Wait q={{error: user.error, reload: refresh}} lang={lang} />
               ) : id ? (
                 user.mode ? <Workspace

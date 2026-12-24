@@ -1,10 +1,11 @@
+import {publicRow, revision} from "./admin.mjs";
 import {check, loadCatalog} from "./models.mjs";
 
 const columns = {
-  prediction_logs:["id","actor","project","input_json","output_json","created_at"],
-  starred_items:["id","actor","project","label","input_json","output_json","created_at"],
+  prediction_logs:["id","actor","project","input_json","output_json","created_at","edited_at"],
+  starred_items:["id","actor","project","label","input_json","output_json","created_at","edited_at"],
   saved_samples:["actor","project","input_json"],
-  users:["name","role","created_at"],
+  users:["name","role","created_at","display_name","locked"],
   catalog_movies:["movie_id","title","genres","mean_rating","ratings"],
   catalog_neighbors:["movie_id","neighbor_id","similarity","common_raters"]
 };
@@ -21,21 +22,21 @@ async function accountRows(store, table) {
     const record=await store.get(key,{type:"json"});
     if(!record) return null;
     // An explicit allowlist keeps credentials and sessions out of both export formats.
-    const {uid,name,role,created_at}=record;
-    return {uid,name,role:role==="admin"?"admin":"user",created_at:created_at??null};
+    const {uid,name}=record;
+    return {uid,name,row:publicRow("users",name,null,record)};
   });
   const accounts=users.filter(Boolean);
-  const rows={users:accounts.map(u=>[u.name,u.role,u.created_at]),
+  const rows={users:accounts.map(u=>u.row),
     prediction_logs:[],starred_items:[],saved_samples:[]};
   if(table==="users") return rows;
   await readBatch(accounts, async ({uid,name})=>{
     const data=await store.get("data/"+uid,{type:"json"});
     for(const [project,d] of Object.entries(data||{})) {
       if(!table||table==="prediction_logs") for(const r of d.history||[])
-        rows.prediction_logs.push([r.id,name,project,JSON.stringify(r.input),JSON.stringify(r.output),r.created_at]);
+        rows.prediction_logs.push(publicRow("prediction_logs",name,project,r));
       if(!table||table==="starred_items") for(const r of d.stars||[])
-        rows.starred_items.push([r.id,name,project,r.label,JSON.stringify(r.input),JSON.stringify(r.output),r.created_at]);
-      if(d.item) rows.saved_samples.push([name,project,JSON.stringify(d.item)]);
+        rows.starred_items.push(publicRow("starred_items",name,project,r));
+      if(d.item) rows.saved_samples.push(publicRow("saved_samples",name,project,d.item));
     }
   });
   return rows;
@@ -55,7 +56,8 @@ export async function database(store,path,query,reply) {
       .map(([name,data])=>({name,rows:data.length,source:"Blobs"}))});
   }
   check(match && Object.hasOwn(columns,match[2]),404,"Không tìm thấy bảng.");
-  const [,action,name]=match, keys=columns[name];
+  const [,action,name]=match;
+  const keys=action==="export" && name==="users"?columns.users.slice(0,3):columns[name];
   const q=(query.get("q")||"").trim().toLowerCase(), project=query.get("project");
   const limit=Number(query.get("limit")??20), offset=Number(query.get("offset")??0);
   check(q.length<=200 && (!project || /^da[1-4]$/.test(project)) &&
@@ -68,11 +70,16 @@ export async function database(store,path,query,reply) {
     rows=(await accountRows(store,name))[name];
     if(keys.includes("project")) {
       if(project) rows=rows.filter(r=>r[keys.indexOf("project")]===project);
-      rows.sort((a,b)=>(keys.includes("created_at")?b.at(-1)-a.at(-1):0)||String(a[0]).localeCompare(String(b[0]))||String(a[1]).localeCompare(String(b[1])));
+      rows.sort((a,b)=>(keys.includes("created_at")?b[keys.indexOf("created_at")]-a[keys.indexOf("created_at")]:0)||String(a[0]).localeCompare(String(b[0]))||String(a[1]).localeCompare(String(b[1])));
     }
   }
   if(q) rows=rows.filter(r=>r.some(v=>String(v??"").toLowerCase().includes(q)));
-  if(action==="table") return reply({columns:keys,rows:rows.slice(offset,offset+limit),total:rows.length});
+  if(action==="table") {
+    const page=rows.slice(offset,offset+limit);
+    return reply({columns:keys,rows:page,total:rows.length,
+      revisions:name.startsWith("catalog_")?undefined:page.map(revision)});
+  }
+  if(name==="users") rows=rows.map(row=>row.slice(0,keys.length));
   const format=query.get("format")||"csv";
   check(["json","csv"].includes(format));
   const csv=format==="csv";

@@ -128,3 +128,99 @@ test("Admin access requires a provisioned role, respects revocation and only ret
   saved.role="user";
   await request("db/overview",403);
 });
+
+test("Admin edits are scoped, validated and conditional, with session revocation on lock",async()=>{
+  const store=new Store();
+  store.list=async ({prefix})=>({blobs:[...store.records.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key}))});
+  const password=randomBytes(18).toString("hex");
+  function client(name) {
+    let cookie="";
+    return async (path,body,status=200,extra={})=>{
+      const res=await handle(new Request("https://example.test/api/"+path,{
+        method:body?"POST":"GET", body:JSON.stringify(body),
+        headers:{cookie,"x-hoanglab-request":"1",...(path.startsWith("db/")?{"x-hoanglab-account":name}:{}),...extra}
+      }),store);
+      assert.equal(res.status,status,path);
+      if(res.headers.has("set-cookie")) cookie=res.headers.get("set-cookie").split(";")[0];
+      return res.json();
+    };
+  }
+  const admin=client("teacher"), student=client("student");
+  await admin("register",{name:"teacher",password});
+  const teacher=[...store.records].find(([k])=>k.startsWith("user/"))[1];
+  teacher.data.role="admin";
+  await student("register",{name:"student",password});
+  const first={x:[5.1,3.5,1.4,.2]},second={x:[6.5,3,5.8,2.2]};
+  for(const input of [first,second]) await student("da1/predict",input);
+  await student("da1/stars",{label:"Iris",input:first,output:{}});
+  await student("da1/saved",first);
+  await admin("da1/saved",second);
+  const getRow=async(table,actor="student",project="da1")=>{
+    const data=await admin("db/table/"+table);
+    const i=data.rows.findIndex(r=>r[data.columns.indexOf(table==="users"?"name":"actor")]===actor &&
+      (table==="users"||r[data.columns.indexOf("project")]===project));
+    assert.ok(i>=0);
+    const row=Object.fromEntries(data.columns.map((k,j)=>[k,data.rows[i][j]]));
+    return {actor,revision:data.revisions[i],...(row.project?{project}:{}),...(row.id?{id:row.id}:{})};
+  };
+  const path="db/edit/prediction_logs";
+  const target=await getRow("prediction_logs");
+  const patch={...target,changes:{input:{x:[5.9,2.8,4.3,1.3]}}};
+  await student(path,patch,403);
+  await admin(path,patch,403,{"sec-fetch-site":"cross-site"});
+  await admin(path,patch,409,{"x-hoanglab-account":"student"});
+  await admin(path,{...patch,actor:"teacher"},409);
+  await admin(path,{...patch,changes:{input:first,output:{}}},422);
+  await admin(path,{...patch,changes:{input:{x:[100,0,0,0]}}},422);
+  await admin("db/edit/catalog_movies",patch,405);
+  await admin(path,patch);
+  await admin("db/remove/prediction_logs",target,409);
+  let history=(await student("da1/history")).history;
+  assert.equal(history.length,2);
+  const edited=history.find(r=>r.id===target.id);
+  assert.equal(edited.output.species,"Versicolor");
+  assert.ok(edited.edited_at>=edited.created_at);
+  await admin("db/remove/prediction_logs",await getRow("prediction_logs"));
+  assert.equal((await student("da1/history")).total,1);
+  const star=await getRow("starred_items");
+  await admin("db/edit/starred_items",{...star,changes:{label:"  New name  "}});
+  assert.equal((await student("da1/history")).stars[0].label,"New name");
+  await admin("db/remove/starred_items",await getRow("starred_items"));
+  assert.deepEqual((await student("da1/history")).stars,[]);
+  const saved=await getRow("saved_samples");
+  const original=store.setJSON.bind(store);
+  store.setJSON=async (key,value,options)=>{
+    assert.ok(options.onlyIfMatch);
+    return {modified:false};
+  };
+  await admin("db/edit/saved_samples",{...saved,changes:{input:second}},409);
+  store.setJSON=original;
+  assert.deepEqual((await student("da1/saved")).item,first);
+  await admin("db/edit/saved_samples",{...saved,changes:{input:second}});
+  await admin("db/remove/saved_samples",saved,409);
+  await admin("db/remove/saved_samples",await getRow("saved_samples"));
+  assert.equal((await student("da1/saved")).item,null);
+  assert.deepEqual((await admin("da1/saved")).item,second);
+  for(const [project,source,input] of [
+    ["da2",{id:info.da2.cases[0].id},{id:info.da2.cases[1].id}],
+    ["da3",{station:1,hour:70},{station:2,hour:90}],
+    ["da4",{id:1},{id:2}],
+  ]){
+    await student(project+"/saved",source);
+    const selection=await getRow("saved_samples","student",project);
+    await admin("db/edit/saved_samples",{...selection,changes:{input}});
+    assert.deepEqual((await student(project+"/saved")).item,input);
+  }
+  const member=await getRow("users"), changes={locked:true,displayName:"Sinh viên"};
+  await admin("db/edit/users",{...member,changes:{...changes,role:"admin"}},422);
+  await admin("db/edit/users",{...await getRow("users","teacher"),changes},403);
+  await admin("db/remove/users",member,405);
+  await admin("db/edit/users",{...member,changes});
+  assert.equal((await student("session")).name,null);
+  await student("login",{name:"student",password},403);
+  await admin("db/edit/users",{...await getRow("users"),changes:{...changes,locked:false}});
+  assert.equal((await student("session")).name,null);
+  await student("login",{name:"student",password});
+  assert.equal((await student("session")).displayName,"Sinh viên");
+  assert.equal((await student("session")).role,"user");
+});

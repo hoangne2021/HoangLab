@@ -2,6 +2,7 @@ import {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} from "node
 import {promisify} from "node:util";
 import {check, info, live, predict, search} from "./models.mjs";
 
+import {brief, editRow, userKey} from "./admin.mjs";
 import {database} from "./database.mjs";
 
 const derive=promisify(scrypt);
@@ -37,11 +38,6 @@ async function change(store,key,update) {
   check(false,409,"Dữ liệu đã thay đổi. Hãy thử lại.");
 }
 
-function brief(p,o) {
-  if (p==="da4") return {movie:o.movie[1],count:o.items.length,top_match:o.items[0]?.[1]};
-  if (p==="da3") return {forecast:o.forecast,current:o.current,aqi_band:o.aqi_band};
-  return {label:o.label,p:o.p,diagnosis:o.diagnosis,species:o.species};
-}
 function canBookmark(p,b) {
   const id=b.id;
   if(p==="da1") return Array.isArray(b.x) && b.x.length===4 && b.x.every((v,i)=>Number.isFinite(v)&&v>=.1&&v<=[10,6,9,4][i]);
@@ -83,7 +79,7 @@ async function dispatch(req,store) {
   if(post && (path==="register"||path==="login")) {
     check(typeof b.name==="string" && /^[A-Za-z0-9_.-]{3,32}$/.test(b.name) && validPassword(b.password),
       422,"Tên gồm 3–32 chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới. Mật khẩu 10–128 ký tự.");
-    const key="user/"+digest(b.name.toLowerCase());
+    const key=userKey(b.name);
     let user;
     if(path==="register") {
       check(b.name.toLowerCase()!=="admin",409,"Tên đã được dành riêng.");
@@ -93,6 +89,7 @@ async function dispatch(req,store) {
     } else {
       user=await json(store,key);
       await verify(user,b.password);
+      check(!user.locked,403,"Tài khoản đã bị khóa. Hãy liên hệ quản trị viên.");
     }
     const newToken=randomBytes(32).toString("hex");
     await store.setJSON("session/"+digest(newToken),{uid:user.uid,name:user.name,version:user.version??0,expires:now()+86400});
@@ -101,26 +98,31 @@ async function dispatch(req,store) {
   }
   const session=sessionKey && await json(store,sessionKey);
   const active=session && session.expires>now()?session:null;
-  const account=active && await json(store,"user/"+digest(active.name.toLowerCase()));
-  const user=account && account.uid===active.uid && (active.version??0)===(account.version??0)?account:null;
+  const account=active && await json(store,userKey(active.name));
+  const user=account && !account.locked && account.uid===active.uid && (active.version??0)===(account.version??0)?account:null;
   const role=user?(user.role==="admin"?"admin":"user"):null;
-  if(get && path==="session") return reply({name:user?.name??null,role,mode:"local",db});
+  if(get && path==="session") return reply({name:user?.name??null,displayName:user?.displayName||"",role,mode:"local",db});
   const expected=req.headers.get("x-hoanglab-account");
   if(expected!==null && expected!==(user?.name||"")) check(false,409,"Tài khoản đã thay đổi. Hãy tải lại trang.");
   if(path.startsWith("db/")) {
     check(role==="admin",403,"Không có quyền truy cập.");
-    check(get,405,"Trang quản trị trực tuyến chỉ cho phép đọc.");
+    if(post) {
+      check(expected===user.name,409,"Hãy tải lại trang quản trị.");
+      return reply(await editRow(store,path,b));
+    }
+    check(get,405);
     return database(store,path,query,reply);
   }
   const key=user && "data/"+user.uid;
   if(post && path==="change-password") {
     if(!user) loginRequired();
     check(validPassword(b.new_password));
-    const userKey="user/"+digest(user.name.toLowerCase());
-    const old=await store.getWithMetadata(userKey,{type:"json"});
+    const accountKey=userKey(user.name);
+    const old=await store.getWithMetadata(accountKey,{type:"json"});
+    check(old?.data?.uid===user.uid && !old.data.locked && (old.data.version??0)===(user.version??0),409);
     await verify(old?.data,b.current_password);
     const version=(old.data.version??0)+1;
-    const {modified}=await store.setJSON(userKey,{...old.data,version,...await credentials(b.new_password)},{onlyIfMatch:old.etag});
+    const {modified}=await store.setJSON(accountKey,{...old.data,version,...await credentials(b.new_password)},{onlyIfMatch:old.etag});
     check(modified,409);
     const replacement=randomBytes(32).toString("hex");
     await store.setJSON("session/"+digest(replacement),{uid:user.uid,name:user.name,version,expires:now()+86400});

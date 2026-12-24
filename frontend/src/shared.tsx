@@ -314,6 +314,7 @@ export interface HistoryItem {
   output: any;
   starred?: boolean;
   created_at: number;
+  edited_at?: number;
 }
 
 // Non-HTTPS local network previews may not expose randomUUID.
@@ -645,6 +646,7 @@ export function Save({
                     <b>{summarize(item)}</b>
                     <small>
                       {item.starred && t.history.starred + " · "}
+                      {item.edited_at && (lang === "vi" ? "Quản trị viên đã sửa · " : "Edited by admin · ")}
                       {!isNaN(d.getTime())
                         ? d.toLocaleString(lang === "vi" ? "vi-VN" : "en-US", {
                             timeStyle: "medium",
